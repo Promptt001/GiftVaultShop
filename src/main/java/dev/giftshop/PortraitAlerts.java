@@ -7,7 +7,7 @@ import java.util.Set;
 
 final class PortraitAlerts {
     record Options(boolean enabled, int verticalPercent, Set<String> events) {
-        private static final Set<String> DEFAULTS = Set.of("gift", "follow", "share", "like", "join");
+        private static final Set<String> DEFAULTS = Set.of("gift", "follow", "comment", "share", "like", "join");
         static Options parse(JsonObject config) {
             if (config == null) return new Options(true, 15, DEFAULTS);
             var flags = config.getAsJsonObject("events");
@@ -21,15 +21,28 @@ final class PortraitAlerts {
         boolean shows(String kind) { return enabled && events.contains(kind); }
     }
 
+    static String thankYou(String kind) {
+        return switch (kind) {
+            case "gift" -> "Thanks for the gift!";
+            case "follow" -> "Thanks for following!";
+            default -> "";
+        };
+    }
+
     record Box(int x, int y, int width, int height) {
         static Box layout(int width, int height, int percent) { return layout(width, height, percent, false); }
         static Box layout(int width, int height, int percent, boolean scoreboard) {
+            return layout(width, height, percent, scoreboard, "");
+        }
+
+        static Box layout(int width, int height, int percent, boolean scoreboard, String kind) {
             int cropWidth = Math.min(width, (int) (height * 9L / 16));
             // Keep four GUI units from each crop edge, with room for rounding at odd scales.
             int bannerWidth = Math.min(240, cropWidth - 8);
             int top = scoreboard ? 27 : 6;
             if (bannerWidth < 40 || height < top + 42) return null;
             int y = top + (int) ((height - top - 42) * (long) Math.clamp(percent, 0, 100) / 100);
+            if (!thankYou(kind).isEmpty() || kind.equals("comment")) y = Math.clamp((height - 36) / 2, top, height - 42);
             return new Box((width - bannerWidth) / 2, y, bannerWidth, 36);
         }
     }
@@ -40,7 +53,7 @@ final class PortraitAlerts {
         private final ArrayDeque<Pending> gifts = new ArrayDeque<>(), activity = new ArrayDeque<>();
         private final Likes liveLikes = new Likes(), testLikes = new Likes();
         private AlertBannerPacket active;
-        private long until;
+        private long until, roomStart;
         private record Pending(AlertBannerPacket alert, long received) {}
 
         void offer(AlertBannerPacket alert, long now) {
@@ -81,7 +94,17 @@ final class PortraitAlerts {
 
         long remaining(long now) { return Math.max(0, until - now); }
 
+        void room(long start) {
+            if (roomStart == start) return;
+            roomStart = start;
+            gifts.removeIf(p -> p.alert().live());
+            activity.removeIf(p -> p.alert().live());
+            liveLikes.clear();
+            if (active != null && active.live()) { active = null; until = 0; }
+        }
+
         void clear() {
+            roomStart = 0;
             gifts.clear(); activity.clear(); liveLikes.clear(); testLikes.clear(); active = null; until = 0;
         }
 

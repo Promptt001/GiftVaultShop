@@ -6,9 +6,9 @@
 
 ## Install and try it in two minutes
 
-1. Use **Minecraft Java Edition 26.2**, **Java 25**, and **Fabric Loader 0.19.5 or newer** for Minecraft 26.2. Remove the older Gift Vault Shop archive if you have one. Put `mods/fabric-gift-shop-0.7.1.jar` from the download and **Fabric API 0.160.0+26.2 or newer for 26.2** in that instance’s `mods` folder. Fabric API is the library the mod uses to work with Minecraft. Do not use the Paper Gift Vault plugin here.
+1. Use **Minecraft Java Edition 26.2**, **Java 25**, and **Fabric Loader 0.19.5 or newer** for Minecraft 26.2. Remove the older Gift Vault Shop archive if you have one. Put `mods/fabric-gift-shop-0.7.2-alpha.jar` from the download and **Fabric API 0.160.0+26.2 or newer for 26.2** in that instance’s `mods` folder. Fabric API is the library the mod uses to work with Minecraft. Do not use the Paper Gift Vault plugin here.
 2. Start Fabric and open a disposable single-player world. Don’t open it to your local network for this demo.
-3. Enter these commands, allowing about a second between them if you want to see and hear each alert:
+3. Enter these commands, waiting for each banner to clear before entering the next command:
 
    ```text
    /giftsim comment Alex That cave looks promising!
@@ -26,7 +26,7 @@ Chat messages marked `[TikTok · Test]` are simulated. Simulator gifts do change
 
 ## Place alerts inside your TikTok crop
 
-A persistent **LIVE Likes** counter shows the TikTools room total at the top of the centre portrait crop. Animated gift, follow, share, join and grouped-like banners appear below it. Move it under `/giftgui` → **Portrait banners** → **Height**, then choose **Save & apply**. If you edit the file by hand, set `portraitAlerts.verticalPercent` and reopen the world. The default is `15`; increase it to move the banner down. Comments stay in chat unless you enable their banners. Existing event switches are respected. Your capture setup can stay the same. See the [position and event settings](docs/CONFIGURATION.md#portrait-alerts-for-tiktok).
+A persistent **LIVE Likes** counter shows the TikTools room total at the top of the centre portrait crop. Comments, gifts and follows appear in the middle; gifts and follows include a thank-you. To move share, join and grouped-like banners, use `/giftgui` → **Portrait banners** → **Other banner height (%)**. Existing event switches are respected; turn on **Comment** there if your older config disabled it. To place separate gift and liker boards in your capture, use the [optional Meteor add-on](docs/METEOR.md).
 
 ## Edit settings without leaving Minecraft
 
@@ -36,6 +36,7 @@ In your private single-player world, enter `/giftgui`. The item icons lead to gi
 
 After opening a world once, edit `config/gift-vault-shop.json` and reopen the world. Choose how much each gift adds or deducts, which Minecraft effect it gives, and whether it gets a chime, hearts, sparkles, celebration, smoke, or no cue. Set individual chat types to show or hide, mute sounds or particles separately, and change what the shop sells. Fresh settings keep comments silent and give joins and likes soft sounds. Existing explicit sound choices stay in place; use `/giftgui` to change them. A gift sounds different from a successful purchase.
 
+- [Meteor leaderboards](docs/METEOR.md) — install and position optional live and test gift and like boards.
 - [Configuration reference](docs/CONFIGURATION.md) — gift rules, shop offers, sound and particle cues, and chat switches.
 - [Playtest checklist](docs/PLAYTEST.md) — take the shop, wallet and cues through a real Minecraft session.
 - [Live connection](docs/LIVE-CONNECTION.md) — set up rewards, map gifts, or opt in to a read-only preview.
@@ -43,8 +44,8 @@ After opening a world once, edit `config/gift-vault-shop.json` and reopen the wo
 
 ## Build from source
 
-Install Java Development Kit 25. From the repository root, run `./gradlew build` on Linux or macOS, or `gradlew.bat build` on Windows. The wrapper downloads Gradle 9.6.1 on first use, and the build downloads Minecraft and Fabric dependencies. The mod archive is `build/libs/fabric-gift-shop-0.7.1.jar`. Use `./gradlew runClient` for a development client.
+Install Java Development Kit 25. From the repository root, run `./gradlew build` on Linux or macOS, or `gradlew.bat build` on Windows. The wrapper downloads Gradle 9.6.1 on first use, and the build downloads Minecraft and Fabric dependencies. The mod archive is `build/libs/fabric-gift-shop-0.7.2-alpha.jar`. Use `./gradlew runClient` for a development client.
 
 The build runs checks for the wallet, duplicate handling, saving and loading wallet data, alert settings and cooldown, viewer text cleanup, settings saves, and a local WebSocket test for the TikTools connector. It does not exercise the Minecraft window, play audio, or connect to a real stream. The chest-shop and settings layouts were inspired by [LeafClaims](https://github.com/Promptt001/LeafClaims); no LeafClaims code or artwork is included.
 
-The release ZIP includes the mod archive, setup instructions and example configuration files. Install only one version of Gift Vault Shop at a time.
+The release ZIP includes the base mod, optional Meteor add-on, setup guides and example configuration files. Install only one version of Gift Vault Shop at a time.

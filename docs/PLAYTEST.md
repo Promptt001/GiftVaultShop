@@ -21,23 +21,23 @@ If something fails, note the command, expected and actual results, loader and mo
 
 ## In-game settings editor
 
-1. In a disposable private world, open `/giftgui`. Browse the five categories, use the page arrows, and edit **Portrait banners → Height**. Press Escape, choose **Keep editing**, and confirm your draft is still visible. Close again and discard; open `/giftgui` and confirm the old value is still there.
-2. Set Height to `101` and choose **Save & apply**. Expect a validation message and no saved change. Correct to `35`, save, then run `/giftsim follow Jamie` and check the banner in your capture preview without reopening the world.
+1. In a disposable private world, open `/giftgui`. Browse the five categories, use the page arrows, and edit **Portrait banners → Other banner height (%)**. Press Escape, choose **Keep editing**, and confirm your draft is still visible. Close again and discard; open `/giftgui` and confirm the old value is still there.
+2. Set the height to `101` and choose **Save & apply**. Expect a validation message and no saved change. Correct to `35`, save, then run `/giftsim share Jamie` and check the banner in your capture preview without reopening the world.
 3. Change the torches price, save, then open `/giftshop` and check the new price. Add and remove a temporary gift rule, using **Save & apply** to commit each change. Reopen the world and check that the saved options persisted and no points changed just from editing settings.
 4. While the editor is open, edit the file separately and try saving an older draft. Expect a refusal. If you already test with a local-network world, check that the editor refuses to open there.
 
 ## Portrait alerts in your capture
 
-1. In a disposable private world with TikTools off, run `/giftsim follow Jamie`, `/giftsim share Jamie`, then `/giftsim like 25 Jamie`. Check the centre strip in your preview rather than just the full game window. Likes may appear after the earlier banners.
-2. Run `/giftsim gift rose portrait-1 3 Alex`. Expect a **Test · Gift** banner and `+15 points`. A gift can replace a follow or like banner, but not one for a gift already showing. Repeat the exact command: the gift should not credit or show again.
-3. If TikTok covers the banner, change `portraitAlerts.verticalPercent` from `15` to `35`, reopen the world, and run `/giftsim follow Jamie` again. Check that the banner moved down and still fits your centre crop. Try a long name and enable comments or joins in the editor if those banners are disabled in your settings. This change does not move the shop screen.
+1. In a disposable private world with TikTools off, run `/giftsim follow Jamie`, `/giftsim share Jamie`, then `/giftsim like 25 Jamie`. Check the centre strip in your preview rather than just the full game window. Wait for each banner to clear before entering the next command. A group of likes can take a moment to appear.
+2. Run `/giftsim gift rose portrait-1 3 Alex`. Expect **Thanks for the gift!** with **Test ·** on the event line and `+15 points`. A gift can replace a follow or like banner, but not one for a gift already showing. Repeat the exact command: the gift should not credit or show again.
+3. If TikTok covers the banner, change `portraitAlerts.verticalPercent` from `15` to `35`, reopen the world, and run `/giftsim share Jamie` again. Check that the banner moved down and still fits your centre crop. Try a long name and enable comments or joins in the editor if those banners are disabled in your settings. This change does not move the shop screen.
 
 ## TikTools on your stream
 
 Follow the [TikTools setup guide](LIVE-CONNECTION.md). If you want to verify event display without touching the wallet, explicitly choose read-only for that trial. With a disposable world, verify the status command, literal comments, each activity type, gift recipient and finalized count, and unchanged points. Briefly interrupt the network and resume it: expect a visible gap warning and resumed delivery for new events, not guaranteed backfill. In a separate rewards-mode trial, confirm that a mapped gift affects only your local player, a streak awards exactly its final count, and the saved wallet survives Save and Quit. If TikTools resends an already recorded transaction, expect no second award. If you cannot observe repeat delivery on demand, the local WebSocket build check covers a simulated repeat; do not record that as a live pass. Verify leaving the world and opening it to the Local Area Network both stop live input.
 
 
-### 0.7.1 stream checks
+### Stream checks
 
 1. Upgrade an instance that explicitly uses `read_only`. Start it normally, run `/giftlive status`, and check that it still says `READ_ONLY`. During a broadcast, check that the **LIVE Likes** counter appears in the stream preview, and that likes and gifts do not change `/giftsim balance`.
 2. In a disposable world using rewards, check the balance after the first likes batch, then send more likes from a viewer device. The counter shows the whole room total; the balance increases only for newly observed likes after the baseline. Save and reopen the world; confirm the balance stays and an old total cannot claim points again.

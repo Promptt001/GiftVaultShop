@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17.20' }
-version = '0.7.1'
+version = '0.7.2-alpha'
 group = 'dev.giftshop'
 loom { accessWidenerPath = file("src/main/resources/gift-vault-shop.accesswidener") }
 repositories { mavenCentral() }
@@ -25,4 +25,31 @@ test { enabled = false } // Standalone assertions run by verifyShop.
 processResources {
     inputs.property('version', project.version)
     filesMatching('fabric.mod.json') { expand(version: project.version) }
+}
+
+// Compile the companion against the pinned Meteor binary without putting it on the base mod's classpath.
+sourceSets {
+    meteor {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+def meteorBinary = providers.gradleProperty('meteorJar')
+dependencies {
+    meteorCompileOnly files(meteorBinary.map { file(it) })
+}
+tasks.named('compileMeteorJava') {
+    doFirst {
+        if (!meteorBinary.isPresent()) throw new GradleException('Set -PmeteorJar to the pinned Meteor 26.2-35 JAR; see docs/METEOR.md')
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(file(meteorBinary.get()).bytes).encodeHex().toString()
+        if (hash != 'c84e494dc066133bb1a45bba34d3148f26474f3272bb5865475d63222fc352ae')
+            throw new GradleException('Meteor JAR checksum does not match the pinned 26.2-35 build')
+    }
+}
+tasks.named('processMeteorResources') {
+    inputs.property('version', project.version)
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
+}
+tasks.register('meteorJar', Jar) {
+    archiveBaseName = 'gift-vault-meteor'
+    from sourceSets.meteor.output
 }

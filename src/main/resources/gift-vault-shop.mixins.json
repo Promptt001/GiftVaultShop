@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "dev.giftshop.mixin",
+  "client": ["IntegratedServerMixin", "PlayerListMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

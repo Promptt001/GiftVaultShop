@@ -55,8 +55,47 @@ public final class ShopChecks {
                     "banner clears the scoreboard and stays in the portrait crop");
             }
         }
+        for (String kind : new String[]{"follow", "gift", "comment"}) {
+            var box = PortraitAlerts.Box.layout(320, 240, 15, true, kind);
+            check(Math.abs(2 * box.x() + box.width() - 320) <= 1 && box.y() + box.height() / 2 == 120
+                && box.width() <= 127 && (kind.equals("comment") == PortraitAlerts.thankYou(kind).isEmpty()),
+                "follow and gift thank-yous centre in the crop");
+        }
+        check(PortraitAlerts.thankYou("comment").isEmpty()
+            && PortraitAlerts.Box.layout(320, 240, 15, true, "share").equals(PortraitAlerts.Box.layout(320, 240, 15, true)),
+            "other notices keep their configured height");
+        check(PortraitAlerts.Box.layout(120, 88, 15, true, "gift").y() == 27,
+            "centred thank-you clears the like counter on a short screen");
+        checkRoomAlerts();
         TikToolsChecks.run();
+        ViewerBoardChecks.run();
         ConfigChecks.run();
+    }
+
+    private static void checkRoomAlerts() {
+        var queue = new PortraitAlerts.Queue();
+        var oldGift = new AlertBannerPacket("gift", "old gift", "", true, 15, 0);
+        var testFollow = new AlertBannerPacket("follow", "test follow", "", false, 15, 0);
+        queue.room(1);
+        queue.offer(oldGift, 0);
+        check(queue.current(0).equals(oldGift), "live gift active");
+        queue.offer(oldGift, 5);
+        queue.offer(new AlertBannerPacket("comment", "old comment", "", true, 15, 0), 5);
+        queue.offer(new AlertBannerPacket("like", "", "", true, 15, 5), 5);
+        queue.offer(testFollow, 5);
+        queue.offer(new AlertBannerPacket("like", "", "", false, 15, 9), 5);
+        queue.room(1);
+        check(queue.current(10).equals(oldGift), "same room score update preserves active alert");
+        queue.room(2);
+        check(queue.current(10).equals(testFollow), "transition removes active and queued live alerts, keeps simulator notices");
+        queue.room(3);
+        check(queue.current(11).equals(testFollow), "transition preserves active test notice");
+        queue.offer(new AlertBannerPacket("like", "", "", true, 15, 2), 15);
+        check(queue.current(2010).text().equals("2 likes"), "new likes do not include earlier room likes");
+        check(queue.current(4010).text().equals("9 likes"), "test like group survives");
+        queue.clear();
+        check(queue.current(4011) == null, "disconnect clears both sources");
+        System.out.println("PASS: portrait room change clears live-only active, queued and grouped notices");
     }
 
     private static void check(boolean ok, String message) {

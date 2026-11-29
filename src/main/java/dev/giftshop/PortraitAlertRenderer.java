@@ -11,7 +11,12 @@ final class PortraitAlertRenderer {
     private long total = -1;
     private String scoreLine = "";
 
-    void score(long value) {
+    void score(LikeScorePacket score) {
+        queue.room(score.roomStart());
+        updateScore(score.total());
+    }
+
+    private void updateScore(long value) {
         total = value;
         scoreLine = value < 0 ? "" : "LIVE Likes: " + String.format(java.util.Locale.ROOT, "%,d", value);
     }
@@ -21,7 +26,7 @@ final class PortraitAlertRenderer {
             queue.offer(alert, Util.getMillis());
     }
 
-    void clear() { queue.clear(); score(-1); }
+    void clear() { queue.clear(); updateScore(-1); }
 
     void draw(GuiGraphicsExtractor g) {
         var client = Minecraft.getInstance();
@@ -38,7 +43,7 @@ final class PortraitAlertRenderer {
         }
         var alert = queue.current(now);
         if (alert == null) return;
-        var box = PortraitAlerts.Box.layout(g.guiWidth(), g.guiHeight(), alert.verticalPercent(), scoreboard);
+        var box = PortraitAlerts.Box.layout(g.guiWidth(), g.guiHeight(), alert.verticalPercent(), scoreboard, alert.kind());
         if (box == null) return;
         int x = box.x(), y = box.y(), w = box.width(), center = x + w / 2;
         int accent = switch (alert.kind()) {
@@ -67,13 +72,19 @@ final class PortraitAlertRenderer {
                 g.fill(x + w - edge - size, rise, x + w - edge, rise + size, accent);
             }
         }
-        line(g, client.font, (alert.live() ? "" : "Test · ") + label, center, y + 5, w, accent);
-        line(g, client.font, alert.text(), center, y + (alert.detail().isEmpty() ? 19 : 15), w, 0xfff4f7f6);
+        String thanks = PortraitAlerts.thankYou(alert.kind());
+        if (!thanks.isEmpty() && client.font.width(thanks) > w - 22) thanks = "Thanks!";
+        line(g, client.font, thanks.isEmpty() ? (alert.live() ? "" : "Test · ") + label : thanks,
+            center, y + 5, w, accent);
+        // Keep the thank-you readable even when the simulator label would push it past the crop width.
+        // Simulated alerts are marked on the event line rather than the thank-you heading.
+        String eventText = !thanks.isEmpty() && !alert.live() ? "Test · " + alert.text() : alert.text();
+        line(g, client.font, eventText, center, y + (alert.detail().isEmpty() ? 19 : 15), w, 0xfff4f7f6);
         if (!alert.detail().isEmpty()) line(g, client.font, alert.detail(), center, y + 25, w, accent);
     }
 
     private static void line(GuiGraphicsExtractor g, Font font, String text, int center, int y, int width, int color) {
-        int limit = width - 22; // Allow padding and room for Minecraft's text shadow.
+        int limit = Math.max(width - 22, 20); // Allow padding and room for Minecraft's text shadow.
         if (font.width(text) > limit) text = font.plainSubstrByWidth(text, limit - font.width("…")) + "…";
         g.centeredText(font, text, center, y, color);
     }

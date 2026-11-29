@@ -11,7 +11,7 @@ TikTools connection mode, recipient and mappings are still in the separate TikTo
 
 This file covers local game rules. For the separate `gift-vault-tiktools.json` and how to map actual TikTools gift IDs to those rules, see [Live connection](LIVE-CONNECTION.md).
 
-Open a single-player world once to generate `config/gift-vault-shop.json` in your Fabric instance. Back up the file and save, edit the file, then leave and reopen the world. Settings apply to the whole instance; balances and processed gift identifiers are stored per world. See the [shipped defaults](../src/main/resources/gift-vault-shop-default.json) for a complete valid JavaScript Object Notation (JSON) example.
+Open a single-player world once to generate `config/gift-vault-shop.json` in your Fabric instance. Back up the file and save, edit the file, then leave and reopen the world. Settings apply to the whole instance; balances and processed gift identifiers are stored per world. See the [shipped defaults](../examples/gift-vault-shop.json) for a complete valid JavaScript Object Notation (JSON) example.
 
 ## Gifts and shop
 
@@ -71,12 +71,12 @@ The banner sits inside a centred, full-height 9:16 crop. It is drawn by Minecraf
     "follow": true,
     "share": true,
     "like": true,
-    "comment": false,
+    "comment": true,
     "join": true
   }
 }
 ```
 
-`verticalPercent` is a whole number from `0` (top) to `100` (bottom). The default is `15`. Increase it to move the banner down; try `25` or `35` if the top of your stream is busy. Keep the game interface visible. The banner is hidden while the game is paused, and a very small game view can leave too little room to draw it.
+`verticalPercent` is a whole number from `0` (top) to `100` (bottom). The default is `15`. Comments, follows and gifts appear in the centre; follows and gifts include a thank-you. This height setting applies to the other banners. Existing explicit Comment switches are preserved. Increase it to move those banners down; try `25` or `35` if the top of your stream is busy. Keep the game interface visible. The banner is hidden while the game is paused, and a very small game view can leave too little room to draw it.
 
 If the section is missing, the defaults above apply without the mod rewriting your file. You can set individual event types or turn the counter and all banners off with `enabled: false`. The counter starts at the top of the crop when a live room total arrives, and the banner leaves space below it. These switches do not change chat, sounds, particles or rewards. Gift banners take priority over activity, and likes are grouped without displaying individual names. The display queue is capped and drops old banners during bursts; this has no effect on rewards. A rewarded gift shows the actual points change, while a read-only gift shows no points line. Simulated banners carry a **Test** label.

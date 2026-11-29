@@ -183,7 +183,7 @@ final class ConfigScreen extends Screen {
             } else {
                 switch (i) {
                     case 0 -> toggle("Banners", y, "enabled", true, "portraitAlerts");
-                    case 1 -> number("Height (0–100%)", y, "verticalPercent", "15", "portraitAlerts");
+                    case 1 -> number("Other banner height (%)", y, "verticalPercent", "15", "portraitAlerts");
                     default -> {
                         String kind = Settings.KINDS.get(i - 2);
                         toggle(name(kind), y, kind, PortraitAlerts.Options.parse(null).shows(kind), "portraitAlerts", "events");

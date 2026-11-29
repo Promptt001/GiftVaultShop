@@ -8,8 +8,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalLikes, String room) {
-    private TikToolsEvent(String kind, String text, Gift gift) { this(kind, text, gift, 0, -1, ""); }
+record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalLikes, String room,
+                     String viewerKey, String displayName, String messageId, long sequence) {
+    private TikToolsEvent(String kind, String text, Gift gift) { this(kind, text, gift, 0, -1, "", "", "", "", 0); }
     static final String LIVE_PREFIX = "tiktools:";
 
     record Gift(String id, String recipient, String transaction, int count, boolean finalized, String viewer, int diamondsEach) {
@@ -36,7 +37,9 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
     }
     record Reward(String rule, String key, String legacyKey, int count, String viewer) {}
 
-    TikToolsEvent inRoom(String roomId) { return new TikToolsEvent(kind, text, gift, likes, totalLikes, roomId); }
+    TikToolsEvent inRoom(String roomId) { return new TikToolsEvent(kind, text, gift, likes, totalLikes, roomId, viewerKey, displayName, messageId, sequence); }
+
+    TikToolsEvent sequenced(long n) { return new TikToolsEvent(kind, text, gift, likes, totalLikes, room, viewerKey, displayName, messageId, n); }
 
     static int liveGiftPoints(int base) { return base <= 0 ? base : (int) Math.min(Wallet.LIMIT, base * 10L); }
 
@@ -57,6 +60,10 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
             String viewer = handle.isBlank() ? (screen.isBlank() ? "Viewer" : screen) :
                 screen.isBlank() || screen.equalsIgnoreCase(handle) || screen.equalsIgnoreCase("@" + handle)
                     ? "@" + handle : screen + " / @" + handle;
+            String userId = decimalId(user, "userId");
+            if (userId.isEmpty() && event.equals("gift")) userId = decimalId(data, "senderUserId");
+            String viewerKey = userId.isEmpty() ? (handle.isBlank() ? "" : "@" + handle.toLowerCase(java.util.Locale.ROOT)) : userId;
+            String display = screen.isBlank() ? (handle.isBlank() ? "Viewer" : "@" + handle) : screen;
             return switch (event) {
                 case "chat" -> activity("comment", viewer + ": " + ViewerText.clean(text(data, "comment"), 220));
                 case "follow" -> activity("follow", viewer + " followed");
@@ -66,7 +73,7 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
                     int likes = count(data, "likeCount", 1_000_000);
                     long total = nonnegativeLong(data, "totalLikes");
                     yield likes == 0 && total < 0 ? null : new TikToolsEvent("like",
-                        likes == 0 ? "" : viewer + " sent " + likes + (likes == 1 ? " like" : " likes"), null, likes, total, "");
+                        likes == 0 ? "" : viewer + " sent " + likes + (likes == 1 ? " like" : " likes"), null, likes, total, "", viewerKey, display, opaqueId(data, "msgId"), 0);
                 }
                 case "gift" -> {
                     JsonElement end = data.get("repeatEnd");
@@ -78,7 +85,7 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
                         count(data, "repeatCount", 999), finalized, viewer, count(data, "diamondCount", 9_999_999));
                     var name = ViewerText.clean(text(data, "giftName"), 48);
                     if (name.isBlank()) name = "a gift";
-                    yield new TikToolsEvent("gift", viewer + " sent " + (gift.count() == 0 ? "" : gift.count() + " × ") + name, gift);
+                    yield new TikToolsEvent("gift", viewer + " sent " + (gift.count() == 0 ? "" : gift.count() + " × ") + name, gift, 0, -1, "", viewerKey, display, "", 0);
                 }
                 default -> null;
             };

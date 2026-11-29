@@ -75,7 +75,7 @@
     "enabled": true,
     "verticalPercent": 15,
     "events": {
-      "comment": false,
+      "comment": true,
       "follow": true,
       "like": true,
       "share": true,

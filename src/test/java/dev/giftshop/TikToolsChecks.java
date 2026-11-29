@@ -72,6 +72,10 @@ final class TikToolsChecks {
             "single-frame gifts to other recipients cannot credit");
         streamRewards(rewardMode, readOnly);
         loopback(rewardMode);
+        backlogAndShutdown(rewardMode, false);
+        backlogAndShutdown(rewardMode, true);
+        roomChanges(rewardMode);
+        likeOverflow(rewardMode);
         System.out.println("PASS: TikTools event routing, reward refusals, reconnect, duplicate and wallet reload over loopback WebSocket");
     }
 
@@ -169,7 +173,7 @@ final class TikToolsChecks {
             """.formatted(RECIPIENT)).getAsJsonObject(), Set.of("rose"));
         var clock = new AtomicLong();
         try (var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
-             var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), clock::get);
+             var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), multi, clock::get);
              var executor = Executors.newSingleThreadExecutor()) {
             listener.setSoTimeout(4_000);
             var provider = executor.submit(() -> {
@@ -189,8 +193,6 @@ final class TikToolsChecks {
                 try (var second = accept(listener)) {
                     send(second, 0x81, ROOM);
                     send(second, 0x81, GIFT);
-                    for (int i = 0; i < 260; i++) send(second, 0x81, "{\"event\":\"like\",\"data\":{\"likeCount\":1}}");
-                    for (int i = 0; i < 129; i++) send(second, 0x81, GIFT);
                     second.setSoTimeout(4_000);
                     require(second.getInputStream().read() == -1, "closing the feed closes the wire");
                 }
@@ -227,14 +229,204 @@ final class TikToolsChecks {
                 "legacy wallet cannot distinguish sibling gift IDs; neither can credit on replay");
             clock.addAndGet(1_000);
             feed.tick();
-            await(feed::rewardsPaused);
+            await(() -> feed.lastSequence() == first.getLast().sequence() + 1);
             var b = feed.drain().getFirst().gift().reward(config);
             require(reopened.liveGift(b, -5) == reopened, "replayed gift cannot change the saved balance");
-            require(feed.status().contains("activity messages dropped: 4") && feed.status().contains("overflow"), "bounded queues and visible loss");
             feed.close();
-            require(feed.drain().isEmpty(), "stop discards queued events");
+            require(feed.drain().isEmpty(), "discard-only close clears pending events");
             provider.get(5, TimeUnit.SECONDS);
         }
+    }
+
+    private static String like(int count, long total) {
+        return """
+            {"event":"like","data":{"user":{"uniqueId":"tester"},"likeCount":%d,"totalLikes":%d}}
+            """.formatted(count, total);
+    }
+
+    private static void backlogAndShutdown(TikToolsConfig config, boolean share) throws Exception {
+        try (var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+             var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), config);
+             var executor = Executors.newSingleThreadExecutor()) {
+            listener.setSoTimeout(5_000);
+            var more = new CountDownLatch(1);
+            var credited = TikToolsEvent.parse(GIFT.replace(TX, "777")).gift().reward(config);
+            var legacy = TikToolsEvent.parse(GIFT.replace(TX, "778")).gift().reward(config);
+            var initial = new Wallet(0, Set.of(credited.key(), legacy.legacyKey()), Map.of());
+            feed.credited(initial);
+            var provider = executor.submit(() -> {
+                try (var peer = accept(listener)) {
+                    send(peer, 0x81, ROOM);
+                    send(peer, 0x81, like(1, 100));
+                    send(peer, 0x81, like(5, 105));
+                    for (int i = 0; i < 260; i++) send(peer, 0x81, "{\"event\":\"chat\",\"data\":{\"comment\":\"hi\"}}");
+                    for (int i = 0; i < 129; i++) send(peer, 0x81, GIFT.replace(RECIPIENT, "77"));
+                    for (int i = 0; i < 140; i++) {
+                        send(peer, 0x81, GIFT.replace(TX, "777"));
+                        send(peer, 0x81, GIFT.replace(TX, "778"));
+                        send(peer, 0x81, GIFT.replace(TX, "1000"));
+                    }
+                    for (int i = 0; i < 129; i++) send(peer, 0x81, GIFT.replace(TX, Long.toString(1000 + i)));
+                    send(peer, 0x81, "{\"event\":\"chat\",\"data\":{\"comment\":\"burst complete\"}}");
+                    require(more.await(5, TimeUnit.SECONDS), "first drain signalled");
+                    send(peer, 0x81, GIFT.replace(TX, "9999"));
+                    send(peer, 0x81, like(1, 106));
+                    require(peer.getInputStream().read() == -1, "pre-save flush seals the wire");
+                }
+                if (share) try (var resumed = accept(listener)) {
+                    send(resumed, 0x81, ROOM);
+                    send(resumed, 0x81, GIFT.replace(TX, "1127")); // replay just settled
+                    send(resumed, 0x81, GIFT.replace(TX, "9998")); // still locked out
+                    send(resumed, 0x81, like(1, 107));
+                    require(resumed.getInputStream().read() == -1, "final stop closes the restarted wire");
+                }
+                return null;
+            });
+            feed.tick();
+            await(() -> feed.status().contains("activity messages dropped: 134") || feed.droppedGifts() > 1);
+            require(feed.droppedGifts() == 1, "pending, credited and legacy replays cannot consume unique gift slots");
+            var rules = Map.of("rose", new Settings.Rule(5, null, 1, 1, Alerts.Cue.OFF));
+            var wallet = initial;
+            var boards = new ViewerBoards();
+            var batch = feed.drainBatch();
+            boards.room(batch.room().room(), batch.room().start());
+            require(batch.events().size() == 22, "bounded independent per-tick queues");
+            for (var event : batch.events()) {
+                boards.live(event, config.recipient());
+                if (event.gift() != null) wallet = LiveRewards.gift(wallet, event.gift().reward(config), rules.get("rose"));
+                else if (event.kind().equals("like")) wallet = LiveRewards.likes(wallet, config, event);
+            }
+            require(wallet.points() == 16 * 150 + 5 && boards.snapshot().liveLikes().getFirst().count() == 6,
+                "accepted gifts still pay after overflow and chat cannot evict likes from wallet or board");
+            require(feed.status().contains("activity messages dropped: 134") && feed.status().contains("new gifts refused"),
+                "loss is visible");
+            more.countDown();
+            await(() -> feed.likesSnapshot().total() == 106);
+            require(feed.droppedGifts() == 2, "new gifts remain refused after queue drains");
+            var effects = new ArrayList<Settings.Rule>();
+            Wallet saved;
+            if (share) {
+                boards.simulation(false, "Simulated", 9, 0);
+                var paused = feed.pauseForSharing();
+                saved = LiveRewards.settle(paused.events(), wallet, config, rules, effects::add);
+                feed.credited(saved);
+                boards.settleSharing(paused, config.recipient());
+                require(feed.pauseForSharing().events().isEmpty(), "sharing settlement can run only once");
+                require(feed.status().contains("activity messages dropped: 134") && feed.status().contains("new gifts refused"),
+                    "pausing retains backlog warnings and lockout");
+                var view = boards.snapshot();
+                require(view.liveGiftCounts().getFirst().count() == 384 && view.liveLikes().getFirst().count() == 7
+                    && view.testLikes().getFirst().count() == 9, "settled events extend live boards without touching simulator state");
+                feed.tick();
+                require(feed.status().startsWith("paused"), "connection cannot restart during a sharing attempt");
+                feed.resumePrivate();
+                feed.tick();
+                await(() -> feed.likesSnapshot().total() == 107);
+                require(feed.droppedGifts() == 3 && feed.status().contains("events may have been missed"),
+                    "after failed sharing, a settled replay is ignored and a new gift remains refused");
+                var resumed = feed.drainBatch();
+                boards.settleSharing(resumed, config.recipient());
+                require(resumed.room().start() == paused.room().start() && resumed.events().size() == 1
+                    && boards.snapshot().liveLikes().getFirst().count() == 8 && boards.snapshot().liveGiftCounts().equals(view.liveGiftCounts()),
+                    "same-room reconnect continues both boards without a reset or a replay");
+            } else {
+                saved = LiveRewards.finish(feed, wallet, config, rules, effects::add);
+            }
+            require(saved.points() == 128 * 150 + 6 && saved.gifts().size() == 130 && effects.size() == 112,
+                "settlement credits every remaining accepted gift and like; no rejected gift can pay");
+            require(LiveRewards.finish(feed, saved, config, rules, effects::add) == saved && feed.drain().isEmpty(),
+                "a second shutdown path cannot apply rewards again");
+            var reopened = Wallet.CODEC.parse(JsonOps.INSTANCE, Wallet.CODEC.encodeStart(JsonOps.INSTANCE, saved).getOrThrow()).getOrThrow();
+            require(reopened.equals(saved) && reopened.hasLiveGift(TikToolsEvent.parse(GIFT.replace(TX, "1127")).gift().reward(config)),
+                "flushed wallet and trailing replay marker survive serialization");
+            provider.get(5, TimeUnit.SECONDS);
+        }
+        System.out.println("PASS: replay-safe admission, genuine overflow, sharing pause/reconnect or shutdown, wire closure and wallet reload");
+    }
+
+    private static void roomChanges(TikToolsConfig config) throws Exception {
+        try (var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+             var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), config);
+             var executor = Executors.newSingleThreadExecutor()) {
+            listener.setSoTimeout(5_000);
+            var changed = new CountDownLatch(1);
+            var provider = executor.submit(() -> {
+                try (var peer = accept(listener)) {
+                    send(peer, 0x81, ROOM);
+                    send(peer, 0x81, like(2, 100));
+                    require(changed.await(5, TimeUnit.SECONDS), "initial room observed");
+                    send(peer, 0x81, ROOM.replace("0010", "0011"));
+                    send(peer, 0x81, ROOM); // A -> B -> A between server ticks
+                    send(peer, 0x81, GIFT);
+                    send(peer, 0x81, like(3, 100));
+                    require(peer.getInputStream().read() == -1, "room test closed");
+                }
+                return null;
+            });
+            feed.tick();
+            await(() -> feed.likesSnapshot().total() == 100);
+            var first = feed.likesSnapshot();
+            var boards = new ViewerBoards();
+            boards.room(first.room(), first.start());
+            boards.simulation(true, "Sample", 1, 1);
+            changed.countDown();
+            await(() -> feed.lastSequence() == 6);
+            boards.reset(true, true, feed.lastSequence());
+            var batch = feed.drainBatch();
+            var room = batch.room();
+            require(room.room().equals(first.room()) && room.total() == first.total() && room.start() != first.start(),
+                "same ID and total do not hide a transition between ticks");
+            boards.room(room.room(), room.start());
+            require(batch.events().size() == 3 && !room.includes(batch.events().get(1)), "earlier visit is stale");
+            for (var e : batch.events()) if (room.includes(e)) boards.live(e, RECIPIENT);
+            require(boards.snapshot().liveGiftCounts().isEmpty() && boards.snapshot().liveLikes().getFirst().count() == 3
+                && boards.snapshot().testGiftCounts().getFirst().count() == 1,
+                "pre-reset gift stays cleared across transition, other board and test state survive");
+            var gift = batch.events().getFirst();
+            boards.live(gift.sequenced(7), RECIPIENT);
+            boards.live(TikToolsEvent.parse(GIFT.replace(TX, "1001")).inRoom(room.room()).sequenced(8), RECIPIENT);
+            require(boards.snapshot().liveGiftCounts().getFirst().count() == 3, "replay stays excluded, fresh gift ranks");
+            feed.close();
+            provider.get(5, TimeUnit.SECONDS);
+        }
+        System.out.println("PASS: room transition with identical score, stale visit, reset cutoff and new event ranking");
+    }
+
+    private static void likeOverflow(TikToolsConfig config) throws Exception {
+        try (var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+             var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), config);
+             var executor = Executors.newSingleThreadExecutor()) {
+            listener.setSoTimeout(5_000);
+            var more = new CountDownLatch(1);
+            var provider = executor.submit(() -> {
+                try (var peer = accept(listener)) {
+                    send(peer, 0x81, ROOM);
+                    for (int i = 100; i <= 355; i++) send(peer, 0x81, like(1, i));
+                    send(peer, 0x81, ROOM.replace("0010", "0011"));
+                    send(peer, 0x81, like(1, 500)); // full queue: never eligible for backfill
+                    require(more.await(5, TimeUnit.SECONDS), "old-room drain signalled");
+                    send(peer, 0x81, like(1, 501));
+                    send(peer, 0x81, like(1, 502));
+                    require(peer.getInputStream().read() == -1, "like test closed");
+                }
+                return null;
+            });
+            feed.tick();
+            await(() -> feed.likesSnapshot().total() == 500);
+            require(feed.status().contains("like batches dropped: 1"), "separate like overflow is visible");
+            var batch = feed.drainBatch();
+            require(batch.events().size() == 4 && batch.events().stream().noneMatch(batch.room()::includes),
+                "old-room rewards drain but cannot appear as new-room activity");
+            var wallet = Wallet.EMPTY;
+            for (var e : batch.events()) wallet = LiveRewards.likes(wallet, config, e);
+            more.countDown();
+            await(() -> feed.likesSnapshot().total() == 502);
+            var saved = LiveRewards.finish(feed, wallet, config, Map.of(), rule -> { throw new AssertionError("unexpected gift"); });
+            require(saved.points() == 256 && saved.likeTotals().get(batch.room().room()) == 502,
+                "all admitted old batches settle; new-room admission resumes without credit for the refused batch");
+            provider.get(5, TimeUnit.SECONDS);
+        }
+        System.out.println("PASS: like queue overflow across rooms is visible and never backfilled");
     }
 
     private static Socket accept(ServerSocket server) throws Exception {

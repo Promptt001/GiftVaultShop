@@ -8,29 +8,38 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongSupplier;
 
 final class TikToolsFeed implements AutoCloseable {
     private static final int MAX_FRAME_CHARS = 65_536;
-    private static final int MAX_GIFTS = 128, MAX_ACTIVITY = 256;
+    private static final int MAX_GIFTS = 128, MAX_ACTIVITY = 256, MAX_LIKES = 256;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final URI endpoint;
+    private final TikToolsConfig config;
     private final LongSupplier clock;
-    private final ArrayDeque<TikToolsEvent> gifts = new ArrayDeque<>(), activity = new ArrayDeque<>();
+    private final ArrayDeque<TikToolsEvent> gifts = new ArrayDeque<>(), activity = new ArrayDeque<>(), likes = new ArrayDeque<>();
+    private final HashSet<String> pendingGiftKeys = new HashSet<>();
+    private Wallet credited = Wallet.EMPTY;
     private Attempt attempt;
-    private boolean stopped, rejected, gap, giftOverflow;
-    private long nextTry, retries, droppedActivity;
+    private boolean stopped, paused, rejected, gap;
+    private long nextTry, retries, droppedActivity, droppedGifts, droppedLikes;
     private String room = "";
-    private long roomLikes = -1;
+    private long roomLikes = -1, sequence, roomStart;
     private String state = "waiting to connect";
 
-    TikToolsFeed(URI endpoint) { this(endpoint, () -> System.nanoTime() / 1_000_000); }
-    TikToolsFeed(URI endpoint, LongSupplier clock) { this.endpoint = endpoint; this.clock = clock; nextTry = clock.getAsLong(); }
+    TikToolsFeed(URI endpoint, TikToolsConfig config) { this(endpoint, config, () -> System.nanoTime() / 1_000_000); }
+    TikToolsFeed(URI endpoint, TikToolsConfig config, LongSupplier clock) {
+        this.endpoint = endpoint;
+        this.config = config;
+        this.clock = clock;
+        nextTry = clock.getAsLong();
+    }
 
     synchronized void tick() {
-        if (stopped || rejected) return;
+        if (stopped || paused || rejected) return;
         long now = clock.getAsLong();
         if (attempt == null) {
             if (now < nextTry) return;
@@ -67,26 +76,84 @@ final class TikToolsFeed implements AutoCloseable {
 
     synchronized String status() {
         return state + (gap ? " · events may have been missed" : "")
-            + (giftOverflow ? " · gift queue overflow: rewards paused until world reopen" : "")
+            + (droppedGifts > 0 ? " · gift queue overflow: new gifts refused until world reopen" : "")
+            + (droppedLikes > 0 ? " · like batches dropped: " + droppedLikes : "")
             + (droppedActivity > 0 ? " · activity messages dropped: " + droppedActivity : "");
     }
-    record LikesSnapshot(String room, long total) {}
-    synchronized LikesSnapshot likesSnapshot() { return new LikesSnapshot(room, roomLikes); }
-    synchronized boolean rewardsPaused() { return giftOverflow; }
+    record LikesSnapshot(String room, long total, long start) {
+        boolean includes(TikToolsEvent event) { return room.equals(event.room()) && event.sequence() > start; }
+    }
+    synchronized LikesSnapshot likesSnapshot() { return new LikesSnapshot(room, roomLikes, roomStart); }
+    synchronized void credited(Wallet wallet) { credited = wallet; }
+    synchronized long droppedGifts() { return droppedGifts; }
+    synchronized long lastSequence() { return sequence; }
+    record Batch(LikesSnapshot room, List<TikToolsEvent> events) {}
+    synchronized Batch drainBatch() { return new Batch(likesSnapshot(), drain()); }
     synchronized List<TikToolsEvent> drain() {
         var events = new ArrayList<TikToolsEvent>();
-        for (int i = 0; i < 16 && !gifts.isEmpty(); i++) events.add(gifts.removeFirst());
-        for (int i = 0; i < 4 && !activity.isEmpty(); i++) events.add(activity.removeFirst());
+        takeGifts(events, 16);
+        take(likes, events, 4);
+        take(activity, events, 4);
+        return events;
+    }
+    private static void take(ArrayDeque<TikToolsEvent> queue, List<TikToolsEvent> out, int limit) {
+        for (int i = 0; i < limit && !queue.isEmpty(); i++) out.add(queue.removeFirst());
+    }
+    private void takeGifts(List<TikToolsEvent> out, int limit) {
+        for (int i = 0; i < limit && !gifts.isEmpty(); i++) {
+            var gift = gifts.removeFirst();
+            pendingGiftKeys.remove(gift.gift().reward(config).key());
+            out.add(gift);
+        }
+    }
+    // The same lock guards admission and sealing. Only the server thread drains.
+    synchronized List<TikToolsEvent> finishRewards() {
+        stopIngress();
+        return remainingRewards();
+    }
+    synchronized Batch pauseForSharing() {
+        pauseIngress();
+        return new Batch(likesSnapshot(), remainingRewards());
+    }
+    synchronized void pauseIngress() {
+        if (!paused && !stopped) {
+            paused = true;
+            var a = attempt;
+            attempt = null;
+            if (a != null) {
+                gap |= a.roomReady;
+                a.cancel();
+            }
+            if (!rejected) state = "paused for local sharing attempt";
+        }
+    }
+    synchronized void resumePrivate() {
+        if (!paused || stopped) return;
+        paused = false;
+        if (!rejected) state = "waiting to reconnect";
+    }
+    private List<TikToolsEvent> remainingRewards() {
+        var events = new ArrayList<TikToolsEvent>(gifts.size() + likes.size());
+        while (!gifts.isEmpty()) events.add(gifts.removeFirst());
+        pendingGiftKeys.clear();
+        take(likes, events, MAX_LIKES);
+        activity.clear();
         return events;
     }
     @Override public synchronized void close() {
+        stopIngress();
+        gifts.clear();
+        pendingGiftKeys.clear();
+        likes.clear();
+        activity.clear();
+    }
+    private void stopIngress() {
+        if (stopped) return;
         stopped = true;
         var a = attempt;
         attempt = null;
         if (a != null) a.cancel();
         client.shutdownNow();
-        gifts.clear();
-        activity.clear();
         state = "stopped";
     }
 
@@ -121,21 +188,27 @@ final class TikToolsFeed implements AutoCloseable {
                     var event = TikToolsEvent.parse(frame.toString());
                     frame.setLength(0);
                     if (event != null && event.kind().equals("roomInfo")) {
-                        if (!room.equals(event.room())) { room = event.room(); roomLikes = -1; }
+                        if (!room.equals(event.room())) { room = event.room(); roomLikes = -1; roomStart = ++sequence; }
                         roomReady = true;
                         retries = 0;
                         state = "LIVE room connected";
                     } else if (event != null && roomReady) {
-                        if (event.gift() == null) {
-                            if (event.kind().equals("like")) {
-                                roomLikes = Math.max(roomLikes, event.totalLikes());
-                                event = event.inRoom(room);
+                        var reward = event.gift() == null ? null : event.gift().reward(config);
+                        if (event.kind().equals("like")) {
+                            roomLikes = Math.max(roomLikes, event.totalLikes());
+                            if (likes.size() == MAX_LIKES) { droppedLikes++; gap = true; }
+                            else likes.addLast(event.inRoom(room).sequenced(++sequence));
+                        } else if (reward != null) {
+                            if (!credited.hasLiveGift(reward) && !pendingGiftKeys.contains(reward.key())) {
+                                if (droppedGifts > 0 || gifts.size() == MAX_GIFTS) { droppedGifts++; gap = true; }
+                                else {
+                                    pendingGiftKeys.add(reward.key());
+                                    gifts.addLast(event.inRoom(room).sequenced(++sequence));
+                                }
                             }
+                        } else if (event.gift() == null || event.gift().finalized()) {
                             if (activity.size() == MAX_ACTIVITY) { activity.removeFirst(); droppedActivity++; }
-                            activity.addLast(event);
-                        } else if (event.gift().finalized()) {
-                            if (gifts.size() == MAX_GIFTS) { giftOverflow = true; gap = true; }
-                            else gifts.addLast(event);
+                            activity.addLast(event.inRoom(room).sequenced(++sequence));
                         }
                     }
                 }

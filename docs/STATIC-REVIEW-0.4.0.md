@@ -1,5 +1,6 @@
 # Gift Vault Shop 0.4.0 — static development review
 
+Historical notes for 0.4.0 only. For current feed and backlog behavior, see [Live connection](LIVE-CONNECTION.md).
 The preview is ready for a manual test in a disposable world. This review found no change to the wallet format or TikTools connector, but it found a likely delay in how purchased items appear in the client. Do not treat the build or the earlier loading screen as a successful purchase test.
 
 ## Findings, in priority order

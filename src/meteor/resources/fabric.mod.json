@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "gift_vault_meteor",
+  "version": "${version}",
+  "name": "Gift Vault Meteor Boards",
+  "description": "Optional draggable gift and like leaderboards for Gift Vault Shop.",
+  "authors": ["Promptt001"],
+  "environment": "client",
+  "entrypoints": {"meteor": ["dev.giftshop.meteor.GiftVaultAddon"]},
+  "depends": {"meteor-client": "26.2-35", "fabric_gift_shop": "${version}", "minecraft": "26.2", "fabricloader": ">=0.19.5", "java": ">=25"}
+}
