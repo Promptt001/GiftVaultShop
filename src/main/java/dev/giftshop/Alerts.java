@@ -27,7 +27,7 @@ final class Alerts {
             };
         }
 
-        void play(ServerPlayer p, Options options, String kind) {
+        void play(ServerPlayer p, Options options, String kind, long giftDiamonds) {
             if (this == OFF) return;
             if (options.sounds()) {
                 Holder<SoundEvent> sound = switch (this) {
@@ -38,7 +38,13 @@ final class Alerts {
                 };
                 if (kind.equals("like")) playSound(p, sound, 0.16f, 1.45f);
                 else if (kind.equals("join")) playSound(p, sound, 0.22f, 1.30f);
-                else {
+                else if (kind.equals("gift") && giftDiamonds > 0 && this != DRAIN) {
+                    int tier = giftSoundTier(giftDiamonds);
+                    playSound(p, sound, tier == 1 ? 0.28f : tier == 2 ? 0.43f : 0.6f, 1.15f);
+                    if (tier >= 2) playSound(p, SoundEvents.NOTE_BLOCK_PLING, 0.23f, 1.65f);
+                    if (tier == 3 && this != CELEBRATE)
+                        playSound(p, Holder.direct(SoundEvents.PLAYER_LEVELUP), 0.36f, 1.0f);
+                } else {
                     playSound(p, sound, 0.4f, this == DRAIN ? 0.55f : 1.15f);
                     if (kind.equals("gift") && this != DRAIN)
                         playSound(p, SoundEvents.NOTE_BLOCK_PLING, 0.23f, 1.65f);
@@ -57,6 +63,10 @@ final class Alerts {
                     eye.x, eye.y, eye.z, 10, 0.35, 0.22, 0.35, 0.02);
             }
         }
+    }
+
+    static int giftSoundTier(long diamonds) {
+        return diamonds <= 0 ? 0 : diamonds < 10 ? 1 : diamonds < 100 ? 2 : 3;
     }
 
     static void purchase(ServerPlayer player, boolean sounds) {

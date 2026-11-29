@@ -12,7 +12,9 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
     private TikToolsEvent(String kind, String text, Gift gift) { this(kind, text, gift, 0, -1, ""); }
     static final String LIVE_PREFIX = "tiktools:";
 
-    record Gift(String id, String recipient, String transaction, int count, boolean finalized, String viewer) {
+    record Gift(String id, String recipient, String transaction, int count, boolean finalized, String viewer, int diamondsEach) {
+        long soundDiamonds() { return finalized ? (long) count * diamondsEach : 0; }
+
         String refusal(TikToolsConfig config, boolean paused) {
             if (config.mode() != TikToolsConfig.Mode.REWARDS) return "read-only (rewards disabled)";
             if (paused) return "rewards paused after a gift backlog overflow";
@@ -27,10 +29,12 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
         }
         Reward reward(TikToolsConfig config) {
             if (!refusal(config, false).isEmpty()) return null;
-            return new Reward(config.giftRules().get(id), LIVE_PREFIX + digest(recipient + ":" + transaction), count, viewer);
+            String legacyKey = LIVE_PREFIX + digest(recipient + ":" + transaction);
+            String key = LIVE_PREFIX + "v2:" + digest(recipient + ":" + id + ":" + transaction);
+            return new Reward(config.giftRules().get(id), key, legacyKey, count, viewer);
         }
     }
-    record Reward(String rule, String key, int count, String viewer) {}
+    record Reward(String rule, String key, String legacyKey, int count, String viewer) {}
 
     TikToolsEvent inRoom(String roomId) { return new TikToolsEvent(kind, text, gift, likes, totalLikes, roomId); }
 
@@ -66,9 +70,12 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
                 }
                 case "gift" -> {
                     JsonElement end = data.get("repeatEnd");
-                    boolean finalized = end != null && end.isJsonPrimitive() && end.getAsJsonPrimitive().isBoolean() && end.getAsBoolean();
+                    int type = count(data, "giftType", Integer.MAX_VALUE);
+                    var combo = data.get("combo");
+                    boolean finalized = isBoolean(end, true) || ((end == null || isBoolean(end, false))
+                        && type > 1 && isBoolean(combo, false));
                     var gift = new Gift(decimalId(data, "giftId"), decimalId(data, "receiverUserId"), opaqueId(data, "transactionId"),
-                        count(data, "repeatCount", 999), finalized, viewer);
+                        count(data, "repeatCount", 999), finalized, viewer, count(data, "diamondCount", 9_999_999));
                     var name = ViewerText.clean(text(data, "giftName"), 48);
                     if (name.isBlank()) name = "a gift";
                     yield new TikToolsEvent("gift", viewer + " sent " + (gift.count() == 0 ? "" : gift.count() + " × ") + name, gift);
@@ -76,6 +83,11 @@ record TikToolsEvent(String kind, String text, Gift gift, int likes, long totalL
                 default -> null;
             };
         } catch (RuntimeException ignored) { return null; }
+    }
+
+    private static boolean isBoolean(JsonElement value, boolean expected) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+            && value.getAsBoolean() == expected;
     }
 
     private static JsonObject object(JsonObject parent, String key) {

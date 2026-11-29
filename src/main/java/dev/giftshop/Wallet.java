@@ -37,6 +37,15 @@ record Wallet(int points, Set<String> gifts, Map<String, Long> likeTotals) {
         return new Wallet((int) Math.clamp(balance, 0, LIMIT), credited, likeTotals);
     }
 
+    boolean hasLiveGift(TikToolsEvent.Reward reward) {
+        return gifts.contains(reward.key()) || gifts.contains(reward.legacyKey());
+    }
+
+    Wallet liveGift(TikToolsEvent.Reward reward, int basePoints) {
+        // Legacy records did not store a gift ID, so err on the side of not paying twice.
+        return hasLiveGift(reward) ? this : gift(reward.key(), TikToolsEvent.liveGiftPoints(basePoints), reward.count());
+    }
+
     Wallet liveLikes(TikToolsConfig config, String room, long total, int batch, boolean rewardsPaused) {
         if (config.mode() != TikToolsConfig.Mode.REWARDS || rewardsPaused || room.isEmpty()
             || total < 0 || batch <= 0) return this;

@@ -34,10 +34,10 @@ If something fails, note the command, expected and actual results, loader and mo
 
 ## TikTools on your stream
 
-Follow [read-only setup](LIVE-CONNECTION.md) first. With a disposable world, verify the status command, literal comments, each activity type, gift recipient and finalized count, and unchanged points. Briefly interrupt the network and resume it: expect a visible gap warning and resumed delivery for new events, not guaranteed backfill. In a separate rewards-mode trial, confirm that a mapped gift affects only your local player, a streak awards exactly its final count, and the saved wallet survives Save and Quit. If TikTools resends an already recorded transaction, expect no second award. If you cannot observe repeat delivery on demand, the local WebSocket build check covers a simulated repeat; do not record that as a live pass. Verify leaving the world and opening it to the Local Area Network both stop live input.
+Follow the [TikTools setup guide](LIVE-CONNECTION.md). If you want to verify event display without touching the wallet, explicitly choose read-only for that trial. With a disposable world, verify the status command, literal comments, each activity type, gift recipient and finalized count, and unchanged points. Briefly interrupt the network and resume it: expect a visible gap warning and resumed delivery for new events, not guaranteed backfill. In a separate rewards-mode trial, confirm that a mapped gift affects only your local player, a streak awards exactly its final count, and the saved wallet survives Save and Quit. If TikTools resends an already recorded transaction, expect no second award. If you cannot observe repeat delivery on demand, the local WebSocket build check covers a simulated repeat; do not record that as a live pass. Verify leaving the world and opening it to the Local Area Network both stop live input.
 
 
-### 0.7.0 stream checks
+### 0.7.1 stream checks
 
 1. Upgrade an instance that explicitly uses `read_only`. Start it normally, run `/giftlive status`, and check that it still says `READ_ONLY`. During a broadcast, check that the **LIVE Likes** counter appears in the stream preview, and that likes and gifts do not change `/giftsim balance`.
 2. In a disposable world using rewards, check the balance after the first likes batch, then send more likes from a viewer device. The counter shows the whole room total; the balance increases only for newly observed likes after the baseline. Save and reopen the world; confirm the balance stays and an old total cannot claim points again.

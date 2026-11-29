@@ -96,7 +96,7 @@ public final class GiftShop implements ModInitializer {
             }).then(argument("event_id", StringArgumentType.string()).then(argument("count", IntegerArgumentType.integer(1, 999))
                 .then(argument("viewer", StringArgumentType.greedyString()).executes(c -> gift(c.getSource().getPlayerOrException(),
                     StringArgumentType.getString(c, "rule"), StringArgumentType.getString(c, "event_id"),
-                    IntegerArgumentType.getInteger(c, "count"), StringArgumentType.getString(c, "viewer"), false)))))));
+                    IntegerArgumentType.getInteger(c, "count"), StringArgumentType.getString(c, "viewer"))))))));
             sim.then(literal("comment").then(argument("viewer", StringArgumentType.string()).then(argument("message", StringArgumentType.greedyString()).executes(c ->
                 activity(c.getSource().getPlayerOrException(), "comment", ViewerText.clean(StringArgumentType.getString(c, "viewer"), 48) + ": " + ViewerText.clean(StringArgumentType.getString(c, "message"), 220))))));
             sim.then(literal("like").then(argument("count", IntegerArgumentType.integer(1, 1_000_000))
@@ -207,11 +207,11 @@ public final class GiftShop implements ModInitializer {
             if (reason.isEmpty()) {
                 var reward = g.reward(live);
                 var before = wallet(owner);
-                if (before.gifts().contains(reward.key())) {
+                if (before.hasLiveGift(reward)) {
                     lastGift += " · not credited: already processed";
                     continue;
                 }
-                if (gift(owner, reward.rule(), reward.key(), reward.count(), reward.viewer(), true) != 0) {
+                if (gift(owner, reward.rule(), reward.key(), reward.count(), reward.viewer(), reward, g.soundDiamonds()) != 0) {
                     int delta = wallet(owner).points() - before.points();
                     lastGift += " · applied: " + (delta > 0 ? "+" : "") + delta + " points"
                         + (delta == 0 ? " (rule value or balance limit)" : "");
@@ -220,7 +220,7 @@ public final class GiftShop implements ModInitializer {
                 reason = "local gift rule unavailable";
             }
             lastGift += " · not credited: " + reason;
-            present(owner, "gift", event.text(), null, true);
+            present(owner, "gift", event.text(), null, true, event.text(), "", 0, g.soundDiamonds());
         }
     }
 
@@ -255,6 +255,10 @@ public final class GiftShop implements ModInitializer {
     }
     private void present(ServerPlayer p, String kind, String text, Alerts.Cue override, boolean liveEvent,
                          String bannerText, String detail, int likes) {
+        present(p, kind, text, override, liveEvent, bannerText, detail, likes, 0);
+    }
+    private void present(ServerPlayer p, String kind, String text, Alerts.Cue override, boolean liveEvent,
+                         String bannerText, String detail, int likes, long giftDiamonds) {
         if (settings.chat().contains(kind)) {
             var color = switch (kind) {
                 case "gift" -> net.minecraft.ChatFormatting.GOLD;
@@ -270,13 +274,17 @@ public final class GiftShop implements ModInitializer {
             && (options.sounds() || cue != Alerts.Cue.PING)
             && (kind.equals("gift") ? giftCooldown : kind.equals("like") ? likeCooldown : alertCooldown).allow(p.level().getServer().getTickCount(),
                 kind.equals("like") ? Math.max(60, options.cooldownTicks()) : options.cooldownTicks())) {
-            cue.play(p, options, kind);
+            cue.play(p, options, kind, giftDiamonds);
         }
         var portrait = settings.portrait();
         if (portrait.shows(kind) && allowed(p) && ServerPlayNetworking.canSend(p, AlertBannerPacket.TYPE))
             ServerPlayNetworking.send(p, new AlertBannerPacket(kind, bannerText, detail, liveEvent, portrait.verticalPercent(), likes));
     }
-    private int gift(ServerPlayer p, String key, String id, int count, String viewer, boolean liveEvent) {
+    private int gift(ServerPlayer p, String key, String id, int count, String viewer) {
+        return gift(p, key, id, count, viewer, null, 0);
+    }
+    private int gift(ServerPlayer p, String key, String id, int count, String viewer, TikToolsEvent.Reward reward, long giftDiamonds) {
+        boolean liveEvent = reward != null;
         if (!ready(p)) return 0;
         var rule = settings.gifts().get(key);
         if (rule == null) { say(p, "Unknown gift rule: " + key); return 0; }
@@ -286,7 +294,7 @@ public final class GiftShop implements ModInitializer {
         }
         var before = wallet(p);
         Wallet after;
-        try { after = before.gift(id, liveEvent ? TikToolsEvent.liveGiftPoints(rule.points()) : rule.points(), count); }
+        try { after = liveEvent ? before.liveGift(reward, rule.points()) : before.gift(id, rule.points(), count); }
         catch (IllegalArgumentException e) { say(p, "Invalid gift event identifier (1–128 letters, digits, dots, underscores, colons or hyphens; starts with a letter or digit)."); return 0; }
         if (before == after) { if (!liveEvent) say(p, "Already processed: " + id); return 0; }
         wallet(p, after);
@@ -295,7 +303,7 @@ public final class GiftShop implements ModInitializer {
         String sent = ViewerText.clean(viewer, liveEvent ? 100 : 48) + " sent " + count + " × " + key;
         String points = (delta > 0 ? "+" : "") + delta + " points";
         present(p, "gift", sent + " — " + points + (applied ? " · effect applied" : "") + ". Thanks!",
-            rule.cue(), liveEvent, sent, points, 0);
+            rule.cue(), liveEvent, sent, points, 0, giftDiamonds);
         return 1;
     }
 }

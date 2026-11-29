@@ -6,7 +6,7 @@
 
 ## Install and try it in two minutes
 
-1. Use **Minecraft Java Edition 26.2**, **Java 25**, and **Fabric Loader 0.19.5 or newer** for Minecraft 26.2. Remove the older Gift Vault Shop archive if you have one. Put `mods/fabric-gift-shop-0.7.0.jar` from the download and **Fabric API 0.160.0+26.2 or newer for 26.2** in that instance’s `mods` folder. Fabric API is the library the mod uses to work with Minecraft. Do not use the Paper Gift Vault plugin here.
+1. Use **Minecraft Java Edition 26.2**, **Java 25**, and **Fabric Loader 0.19.5 or newer** for Minecraft 26.2. Remove the older Gift Vault Shop archive if you have one. Put `mods/fabric-gift-shop-0.7.1.jar` from the download and **Fabric API 0.160.0+26.2 or newer for 26.2** in that instance’s `mods` folder. Fabric API is the library the mod uses to work with Minecraft. Do not use the Paper Gift Vault plugin here.
 2. Start Fabric and open a disposable single-player world. Don’t open it to your local network for this demo.
 3. Enter these commands, allowing about a second between them if you want to see and hear each alert:
 
@@ -38,13 +38,13 @@ After opening a world once, edit `config/gift-vault-shop.json` and reopen the wo
 
 - [Configuration reference](docs/CONFIGURATION.md) — gift rules, shop offers, sound and particle cues, and chat switches.
 - [Playtest checklist](docs/PLAYTEST.md) — take the shop, wallet and cues through a real Minecraft session.
-- [Live connection](docs/LIVE-CONNECTION.md) — TikTools setup, read-only trial, gift mapping and reconnect limits.
+- [Live connection](docs/LIVE-CONNECTION.md) — set up rewards, map gifts, or opt in to a read-only preview.
 - [Static development review](docs/STATIC-REVIEW-0.4.0.md) — what the shop review found and what to prioritize in your own test.
 
 ## Build from source
 
-Install Java Development Kit 25. From the repository root, run `./gradlew build` on Linux or macOS, or `gradlew.bat build` on Windows. The wrapper downloads Gradle 9.6.1 on first use, and the build downloads Minecraft and Fabric dependencies. The mod archive is `build/libs/fabric-gift-shop-0.7.0.jar`. Use `./gradlew runClient` for a development client.
+Install Java Development Kit 25. From the repository root, run `./gradlew build` on Linux or macOS, or `gradlew.bat build` on Windows. The wrapper downloads Gradle 9.6.1 on first use, and the build downloads Minecraft and Fabric dependencies. The mod archive is `build/libs/fabric-gift-shop-0.7.1.jar`. Use `./gradlew runClient` for a development client.
 
 The build runs checks for the wallet, duplicate handling, saving and loading wallet data, alert settings and cooldown, viewer text cleanup, settings saves, and a local WebSocket test for the TikTools connector. It does not exercise the Minecraft window, play audio, or connect to a real stream. The chest-shop and settings layouts were inspired by [LeafClaims](https://github.com/Promptt001/LeafClaims); no LeafClaims code or artwork is included.
 
-The preview download includes the repository files, the built mod archive, and `GiftVaultShop.bundle`. A Git bundle carries the commit history without a remote server. To get a working clone with that history, run `git clone GiftVaultShop.bundle gift-vault-shop` from the extracted folder. This project has not been published to GitHub, and no open-source license has been selected.
+The release ZIP includes the mod archive, setup instructions and example configuration files. Install only one version of Gift Vault Shop at a time.

@@ -22,6 +22,9 @@ final class TikToolsChecks {
         "receiverUserId":"%s","transactionId":%s,"repeatEnd":true,"repeatCount":3}}
         """.formatted(RECIPIENT, TX);
 
+    private static final String SINGLE = GIFT.replace("\"repeatEnd\":true", "\"giftType\":2,\"combo\":false");
+    private static final String SIBLING = SINGLE.replace("5655", "5656").replace("\"repeatCount\":3", "\"repeatCount\":2");
+
     static void run() throws Exception {
         var rewardMode = configFiles();
         require(config("rewards").equals(rewardMode), "explicit rewards and default rewards are equivalent");
@@ -29,6 +32,19 @@ final class TikToolsChecks {
         var gift = TikToolsEvent.parse(GIFT).gift();
         require(gift.transaction().equals(TX), "64-bit transaction ID must not go through floating point");
         var reward = gift.reward(rewardMode);
+        require(gift.soundDiamonds() == 0, "missing gift value keeps the default sound");
+        for (String invalid : List.of("-1", "1.5", "\"10\"", "999999999999")) {
+            var malformedValue = TikToolsEvent.parse(GIFT.replace("\"repeatCount\"", "\"diamondCount\":" + invalid + ",\"repeatCount\"")).gift();
+            require(malformedValue.soundDiamonds() == 0 && reward.equals(malformedValue.reward(rewardMode)),
+                "invalid sound valuation does not change rewards");
+        }
+        var valued = GIFT.replace("\"repeatCount\"", "\"diamondCount\":35,\"repeatCount\"");
+        require(TikToolsEvent.parse(valued).gift().soundDiamonds() == 105
+            && TikToolsEvent.parse(valued.replace("true", "false")).gift().soundDiamonds() == 0,
+            "full finalized combo drives sound valuation");
+        require(Alerts.giftSoundTier(0) == 0 && Alerts.giftSoundTier(1) == 1 && Alerts.giftSoundTier(9) == 1
+            && Alerts.giftSoundTier(10) == 2 && Alerts.giftSoundTier(99) == 2 && Alerts.giftSoundTier(100) == 3,
+            "gift sound tier boundaries");
         require(gift.reward(readOnly) == null, "read-only cannot request rewards");
         require(reward.rule().equals("rose") && reward.count() == 3, "reward requires mapped ID and uses final count");
         require(TikToolsEvent.parse(GIFT.replace(TX, '"' + TX + '"')).gift().reward(rewardMode).key().equals(reward.key()), "numeric and text ID match");
@@ -44,6 +60,16 @@ final class TikToolsChecks {
         }
         require(rewardMode.endpoint("a&b").toString().equals("wss://api.tik.tools?uniqueId=tester&apiKey=a%26b"), "fixed endpoint and URL encoding");
         require(TikToolsConfig.parse(JsonParser.parseString("{\"mode\":\"off\"}").getAsJsonObject(), Set.of()).mode() == TikToolsConfig.Mode.OFF, "off needs no key or username");
+        for (String unconfirmed : List.of(SINGLE.replace("giftType\":2", "giftType\":1"),
+                SINGLE.replace("combo\":false", "combo\":true"), SINGLE.replace("giftType\":2", "giftType\":\"2\""))) {
+            require(TikToolsEvent.parse(unconfirmed).gift().reward(rewardMode) == null,
+                "unfinished, conflicting or malformed completion cannot credit");
+        }
+        var type4 = SINGLE.replace("\"giftType\":2", "\"giftType\":4,\"repeatEnd\":false");
+        require(TikToolsEvent.parse(type4).gift().reward(rewardMode) != null, "complete non-streak frame with repeatEnd false");
+        require(TikToolsEvent.parse(SINGLE).gift().reward(readOnly) == null, "single-frame gifts cannot bypass read-only");
+        require(TikToolsEvent.parse(SINGLE.replace(RECIPIENT, "1234")).gift().reward(rewardMode) == null,
+            "single-frame gifts to other recipients cannot credit");
         streamRewards(rewardMode, readOnly);
         loopback(rewardMode);
         System.out.println("PASS: TikTools event routing, reward refusals, reconnect, duplicate and wallet reload over loopback WebSocket");
@@ -138,6 +164,9 @@ final class TikToolsChecks {
     }
 
     private static void loopback(TikToolsConfig config) throws Exception {
+        var multi = TikToolsConfig.parse(JsonParser.parseString("""
+            {"username":"tester","recipientUserId":"%s","giftRules":{"5655":"rose","5656":"rose"}}
+            """.formatted(RECIPIENT)).getAsJsonObject(), Set.of("rose"));
         var clock = new AtomicLong();
         try (var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
              var feed = new TikToolsFeed(URI.create("ws://127.0.0.1:" + listener.getLocalPort()), clock::get);
@@ -147,6 +176,9 @@ final class TikToolsChecks {
                 try (var first = accept(listener)) {
                     send(first, 0x81, GIFT); // ignored before room confirmation
                     send(first, 0x81, ROOM);
+                    send(first, 0x81, SINGLE.replace(TX, "7789000000000000032"));
+                    send(first, 0x81, SIBLING.replace(TX, "7789000000000000032"));
+                    send(first, 0x81, SINGLE.replace("combo\":false", "combo\":true"));
                     send(first, 0x81, GIFT.replace("true", "false"));
                     send(first, 0x01, GIFT.substring(0, 60)); // fragmented delivery
                     send(first, 0x80, GIFT.substring(60));
@@ -167,22 +199,37 @@ final class TikToolsChecks {
             feed.tick();
             await(() -> feed.status().contains("may have been missed"));
             var first = feed.drain();
-            require(first.size() == 3 && first.getFirst().gift().finalized(), "only the finalized gift and likes after room readiness are delivered");
+            require(first.size() == 5 && first.subList(0, 3).stream().allMatch(e -> e.gift() != null && e.gift().finalized()),
+                "two complete single-frame gifts and one closing streak reach the drain; unfinished and pre-room gifts do not");
             require(feed.likesSnapshot().total() == 503, "scoreboard reads the room total, not the individual like batch");
             var liked = Wallet.EMPTY;
-            for (var event : first.subList(1, 3))
+            for (var event : first.subList(3, 5))
                 liked = liked.liveLikes(config, event.room(), event.totalLikes(), event.likes(), false);
             require(liked.points() == 3, "likes reach wallet with the confirmed room via the socket");
-            var a = first.getFirst().gift().reward(config);
-            var w = liked.gift(a.key(), TikToolsEvent.liveGiftPoints(5), a.count());
-            require(w.points() == 153, "one finalized streak credits ten times the configured per-unit amount");
+            var w = liked;
+            for (var event : first.subList(0, 3)) {
+                var grant = event.gift().reward(multi);
+                w = w.liveGift(grant, 5);
+                require(w.liveGift(grant, 5) == w, "immediate exact replay cannot credit twice");
+            }
+            require(w.points() == 403, "distinct gift IDs on one transaction and the closing streak all credit once");
             var saved = Wallet.CODEC.encodeStart(JsonOps.INSTANCE, w).getOrThrow();
             var reopened = Wallet.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow();
+            for (var event : first.subList(0, 3))
+                require(reopened.liveGift(event.gift().reward(multi), 5) == reopened, "all new gift keys survive a wallet reload");
+            var primary = TikToolsEvent.parse(SINGLE).gift().reward(multi);
+            var sibling = TikToolsEvent.parse(SIBLING).gift().reward(multi);
+            var legacyKey = "tiktools:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest((RECIPIENT + ":" + TX).getBytes(StandardCharsets.UTF_8)));
+            var legacy = Wallet.CODEC.parse(JsonOps.INSTANCE,
+                JsonParser.parseString("{\"points\":150,\"gifts\":[\"" + legacyKey + "\"]}")).getOrThrow();
+            require(legacy.liveGift(primary, 5) == legacy && legacy.liveGift(sibling, 5) == legacy,
+                "legacy wallet cannot distinguish sibling gift IDs; neither can credit on replay");
             clock.addAndGet(1_000);
             feed.tick();
             await(feed::rewardsPaused);
             var b = feed.drain().getFirst().gift().reward(config);
-            require(reopened.gift(b.key(), -5, b.count()) == reopened, "replayed gift cannot change the saved balance");
+            require(reopened.liveGift(b, -5) == reopened, "replayed gift cannot change the saved balance");
             require(feed.status().contains("activity messages dropped: 4") && feed.status().contains("overflow"), "bounded queues and visible loss");
             feed.close();
             require(feed.drain().isEmpty(), "stop discards queued events");

@@ -41,6 +41,8 @@ A fresh configuration gets these offers. Existing files are never rewritten. To 
 
 ## Chat, sounds and particles
 
+Completed TikTok gifts use the reported diamond value per gift times the final gift count. A total of 1–9 diamonds plays a quieter cue, 10–99 adds a note, and 100 or more plays a stronger celebration. Gifts with no usable value, simulated gifts and the drain cue keep their existing sounds. This works in read-only and rewards modes and does not change points, sound switches or cooldowns.
+
 Set individual `chat` switches to `false` to hide `comment`, `follow`, `like`, `share`, `join`, or `gift`. All six are shown by default. Chat, presentation cues, and the wallet are independent: hiding a gift message does not mute its cue or disable its reward.
 
 | Cue | What it plays |
