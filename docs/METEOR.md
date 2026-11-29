@@ -1,14 +1,14 @@
-# Gift Vault Shop 0.7.2 Alpha: Meteor leaderboards
+# Gift Vault Shop 0.7.3 Alpha: Meteor leaderboards
 
 The Meteor add-on puts two independently draggable panels in Minecraft’s heads-up display, the information shown over the game. The main Gift Vault mod still works without Meteor, including the centred follow, gift and comment banners.
 
 ## Install both Gift Vault files together
 
-Use Minecraft Java Edition 26.2, Java 25, Fabric Loader 0.19.5 or newer, and Fabric API 0.160.0+26.2 or newer for Minecraft 26.2. For the boards, use **Meteor Client 26.2-35**. The add-on targets this exact build rather than assuming other Meteor builds are compatible.
+Use Minecraft Java Edition 26.2, Java 25, Fabric Loader 0.19.5 or newer, and Fabric API 0.160.0+26.2 or newer for Minecraft 26.2. For the boards, use **Meteor Client from the 26.2 family**, including builds labelled `26.2-local`. Fabric allows these builds to load the add-on, but only `26.2-35` was used to compile it. The boards have not been tested in-game across other builds.
 
-1. Back up the world and move any older Gift Vault Shop file out of `mods`. Keep the existing Gift Vault configuration files and wallet.
-2. Put `fabric-gift-shop-0.7.2-alpha.jar` and `gift-vault-meteor-0.7.2-alpha.jar` from this package in `mods`. Do not install the add-on without its matching base mod and Meteor build. If you do not want the boards, install just the base mod.
-3. If you need the matching Meteor build, use the [official 26.2-35 artifact](https://maven.meteordev.org/snapshots/meteordevelopment/meteor-client/26.2-SNAPSHOT/meteor-client-26.2-20261009.074120-35.jar). Remove an older Meteor file before replacing it. This package does not redistribute Meteor.
+1. Back up the world and move any older Gift Vault Shop and Gift Vault Meteor Boards files out of `mods`. Keep the existing Gift Vault configuration files and wallet.
+2. Put `fabric-gift-shop-0.7.3-alpha.jar` and `gift-vault-meteor-0.7.3-alpha.jar` from this package in `mods`. Do not install the add-on without its matching base mod and Meteor build. If you do not want the boards, install just the base mod.
+3. If you need the reference Meteor build, use the [official 26.2-35 artifact](https://maven.meteordev.org/snapshots/meteordevelopment/meteor-client/26.2-SNAPSHOT/meteor-client-26.2-20261009.074120-35.jar). Remove an older Meteor file before replacing it. This package does not redistribute Meteor.
 4. Open Meteor’s **HUD** screen, open its editor, right-click an empty area and add **Gift Vault Likes** and **Gift Vault Gifts** from the **Gift Vault** group. If Meteor’s display is off, turn it on. Drag each panel into your stream preview’s crop, leaving the middle clear for notices. Right-click a placed panel to open its settings.
 
 Each board has its own row count (1–10, default 3), width, text size, dark background and **Source** setting. Default **Live** uses only the TikTools stream. **Test** uses only commands you ran in that world and is labelled on-screen. The gift board can rank by **Value** (reported diamonds, TikTok’s gift value unit) or **Quantity** (gift units). A gift without a reported value can contribute to quantity only. An empty board is hidden outside the editor. Use Meteor’s visibility controls to turn either board off without removing it.
@@ -36,4 +36,4 @@ For a normal live session, retain the existing [TikTools setup](LIVE-CONNECTION.
 
 ## Build the add-on from source
 
-Download the pinned Meteor artifact above and verify its SHA-256 checksum: `c84e494dc066133bb1a45bba34d3148f26474f3272bb5865475d63222fc352ae`. From the repository root run `./gradlew build meteorJar -PmeteorJar=/path/to/meteor-client.jar`. The base archive and add-on archive are in `build/libs/`. A plain `./gradlew build` builds and tests the base without Meteor.
+Download the pinned Meteor artifact above and verify its SHA-256 checksum: `c84e494dc066133bb1a45bba34d3148f26474f3272bb5865475d63222fc352ae`. From the repository root run `./gradlew build meteorJar -PmeteorJar=/path/to/meteor-client.jar`. The base archive and add-on archive are in `build/libs/`. A plain `./gradlew build` builds the base and checks the add-on’s dependency metadata without needing a Meteor download.

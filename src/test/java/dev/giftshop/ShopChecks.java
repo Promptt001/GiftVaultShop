@@ -70,6 +70,21 @@ public final class ShopChecks {
         TikToolsChecks.run();
         ViewerBoardChecks.run();
         ConfigChecks.run();
+        meteorDependency();
+    }
+
+    private static void meteorDependency() throws Exception {
+        var path = java.nio.file.Path.of(System.getProperty("giftshop.meteorMetadata"));
+        try (var reader = java.nio.file.Files.newBufferedReader(path)) {
+            var depends = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("depends");
+            var predicate = net.fabricmc.loader.api.metadata.version.VersionPredicate.parse(depends.get("meteor-client").getAsString());
+            for (var build : java.util.List.of("26.2-local", "26.2-35", "26.2-SNAPSHOT", "26.2.1-local", "26.2+custom", "26.2"))
+                check(predicate.test(net.fabricmc.loader.api.Version.parse(build)), "Meteor build should be accepted: " + build);
+            for (var build : java.util.List.of("26.1.9", "26.3-local", "26.20-local"))
+                check(!predicate.test(net.fabricmc.loader.api.Version.parse(build)), "Meteor build should be rejected: " + build);
+            check(depends.get("minecraft").getAsString().equals("26.2"), "Minecraft target remains exact");
+        }
+        System.out.println("PASS: Fabric Loader admits Meteor 26.2 builds and rejects other branches");
     }
 
     private static void checkRoomAlerts() {

@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17.20' }
-version = '0.7.2-alpha'
+version = '0.7.3-alpha'
 group = 'dev.giftshop'
 loom { accessWidenerPath = file("src/main/resources/gift-vault-shop.accesswidener") }
 repositories { mavenCentral() }
@@ -13,6 +13,8 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 
 tasks.register('verifyShop', JavaExec) {
     dependsOn testClasses
+    dependsOn 'processMeteorResources'
+    systemProperty 'giftshop.meteorMetadata', layout.buildDirectory.file('resources/meteor/fabric.mod.json').get().asFile.absolutePath
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.giftshop.ShopChecks'
     maxHeapSize = '384m'
